@@ -1064,6 +1064,51 @@ class InspectionCLI(SubCommandBaseClass):
             if match:
                 yield False, None, match.group(1)
 
+# ###################################
+# My private sub-cmds
+# ###################################
+class MyAnalyser(SubCommandBaseClass):
+
+    name = "analyze"
+    help_short_str = "My analyzer to do some simple pre-investigation"
+
+    def set_arguments(self):
+        pass
+
+    def process(self):
+        ldp = self.LeappDataPrinter
+        ldp._print_header("Starting my private analysis")
+        self._analyze_post_reboot_missing_space()
+
+    def _analyze_post_reboot_missing_space(self):
+        ldp = self.LeappDataPrinter
+        ldp._print_header("Checking missing space after reboot..")
+        active_actor = "dnf_upgrade_transaction"
+        no_space_log_str = "more space needed on the"
+        if active_actor not in ldp.get_executed_actors():
+            # actor has not been executed, nothing to do
+            return
+
+        errors = ldp.get_errors(actor=active_actor, check_logs=False)
+        if not errors:
+            # no error found; good!
+            return
+        err_hit = False
+        for err in errors:
+            if "There is not enough" in err["message_data"]:
+                err_hit = True
+        if not err_hit:
+            # we found a different error...
+            return
+        logs = ldp.get_logs(actor=active_actor, log_level=LogLevels.DEBUG)
+        print("Not enough space on some partitions:")
+        for log in logs:
+            if no_space_log_str in log["data"]:
+                print("         At least {}".format(json.loads(log["data"])['message'].split("At least")[1]))
+        print(
+            "KCS:\n  - {URL}"
+            .format(URL="https://access.redhat.com/solutions/7016238")
+        )
 
 # ###################################
 # Some stuff related to main function
@@ -1076,6 +1121,7 @@ def set_default_subcommands(cli):
     cli.add_subcommand(ExecutionsCLI)
     cli.add_subcommand(InteractiveCLI)
     cli.add_subcommand(InspectionCLI)
+    cli.add_subcommand(MyAnalyser)
 
 if __name__ == '__main__':
     cli = LeappInspectorCLI()
